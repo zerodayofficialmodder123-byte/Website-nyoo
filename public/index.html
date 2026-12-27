@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>ModShare - MOD & File</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="navbar">
+    <div class="brand">🎮 ModShare</div>
+    <div>
+      <span id="usernameDisplay"></span>
+      <button class="btn-ghost" onclick="logout()">Logout</button>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="announcement" id="announcement"></div>
+
+    <div class="card">
+      <h2>📦 MOD & File Tersedia</h2>
+      <div id="filesList"></div>
+    </div>
+
+    <div class="card">
+      <h2>📱 Media Sosial</h2>
+      <div class="socials" id="socials"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const token = localStorage.getItem('token');
+    const user = JSON.parse(localStorage.getItem('user') || 'null');
+    if (!token || !user) location.href = '/login.html';
+
+    const verifiedBadge = user.verified ? '<span class="verified-badge">✓</span>' : '';
+    const adminBadge = user.isAdmin ? '<span class="admin-badge">ADMIN</span>' : '';
+    document.getElementById('usernameDisplay').innerHTML = `${user.username}${verifiedBadge}${adminBadge}`;
+
+    function logout(){ localStorage.clear(); location.href='/login.html'; }
+
+    async function loadAnnouncement() {
+      const res = await fetch('/api/announcement');
+      const data = await res.json();
+      if (data.text) {
+        const el = document.getElementById('announcement');
+        el.textContent = data.text;
+        el.style.display = 'block';
+      }
+    }
+
+    async function loadFiles() {
+      const res = await fetch('/api/files');
+      const files = await res.json();
+      const list = document.getElementById('filesList');
+      if (!files.length) { list.innerHTML = '<p style="color:#888">Belum ada file.</p>'; return; }
+      list.innerHTML = files.map(f => `
+        <div class="file-item">
+          <div class="info">
+            <div class="title">${f.name}</div>
+            <div class="meta">${f.size} • ${new Date(f.uploadedAt).toLocaleString('id-ID')}</div>
+          </div>
+          <a href="${f.url}" target="_blank"><button>Download</button></a>
+        </div>
+      `).join('');
+    }
+
+    async function loadSocials() {
+      const res = await fetch('/api/announcement?type=socials');
+      const data = await res.json();
+      document.getElementById('socials').innerHTML = (data.socials || []).map(s =>
+        `<a href="${s.url}" target="_blank">${s.name}</a>`
+      ).join('') || '<p style="color:#888">Belum ada sosmed.</p>';
+    }
+
+    loadAnnouncement();
+    loadFiles();
+    loadSocials();
+  </script>
+</body>
+</html>
