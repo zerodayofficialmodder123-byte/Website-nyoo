@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Admin Panel</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="navbar">
+    <div class="brand">⚙️ Admin Panel</div>
+    <div>
+      <a href="/index.html" style="margin-right:14px">Lihat Site</a>
+      <button class="btn-ghost" onclick="logout()">Logout</button>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="card">
+      <h2>📤 Upload MOD / File</h2>
+      <input type="text" id="fileName" placeholder="Nama file / judul MOD">
+      <input type="file" id="fileInput">
+      <button onclick="uploadFile()">Upload</button>
+      <p id="uploadStatus" style="margin-top:10px;color:#888"></p>
+    </div>
+
+    <div class="card">
+      <h2>📢 Pengumuman (muncul setelah login)</h2>
+      <textarea id="announcementText" rows="3" placeholder="Tulis pengumuman..."></textarea>
+      <button onclick="saveAnnouncement()">Simpan Pengumuman</button>
+    </div>
+
+    <div class="card">
+      <h2>🔗 Media Sosial</h2>
+      <p style="color:#888;font-size:13px;margin-bottom:10px">Format: Nama|URL, pisahkan dengan baris baru</p>
+      <textarea id="socialsText" rows="5" placeholder="Instagram|https://instagram.com/xxx&#10;WhatsApp|https://wa.me/xxx"></textarea>
+      <button onclick="saveSocials()">Simpan Sosmed</button>
+    </div>
+
+    <div class="card">
+      <h2>👥 Daftar User</h2>
+      <div id="usersList"></div>
+    </div>
+
+    <div class="card">
+      <h2>📦 Semua File</h2>
+      <div id="filesList"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const token = localStorage.getItem('token');
+    const user = JSON.parse(localStorage.getItem('user') || 'null');
+    if (!token || !user || !user.isAdmin) { location.href = '/login.html'; }
+
+    function logout(){ localStorage.clear(); location.href='/login.html'; }
+    function toast(t){ const el=document.getElementById('toast'); el.textContent=t; el.classList.add('show'); setTimeout(()=>el.classList.remove('show'),2500); }
+
+    const headers = { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' };
+
+    // Upload
+    async function uploadFile() {
+      const name = document.getElementById('fileName').value.trim();
+      const file = document.getElementById('fileInput').files[0];
+      if (!name || !file) return toast('Isi nama dan pilih file');
+
+      const status = document.getElementById('uploadStatus');
+      status.textContent = 'Mengupload...';
+
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const base64 = reader.result.split(',')[1];
+        const res = await fetch('/api/upload', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ name, filename: file.name, size: file.size, data: base64 })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          status.textContent = '✅ Berhasil!';
+          document.getElementById('fileName').value = '';
+          document.getElementById('fileInput').value = '';
+          loadFiles();
+        } else {
+          status.textContent = '❌ ' + (data.error || 'Gagal');
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // Announcement
+    async function saveAnnouncement() {
+      const text = document.getElementById('announcementText').value;
+      await fetch('/api/announcement?action=set', { method: 'POST', headers, body: JSON.stringify({ text }) });
+      toast('Pengumuman disimpan');
+    }
+
+    async function loadAnnouncement() {
+      const res = await fetch('/api/announcement');
+      const data = await res.json();
+      document.getElementById('announcementText').value = data.text || '';
+    }
+
+    // Socials
+    async function saveSocials() {
+      const lines = document.getElementById('socialsText').value.split('\n').filter(l => l.trim());
+      const socials = lines.map(l => {
+        const [name, ...rest] = l.split('|');
+        return { name: name.trim(), url: rest.join('|').trim() };
+      });
+      await fetch('/api/announcement?action=socials', { method: 'POST', headers, body: JSON.stringify({ socials }) });
+      toast('Sosmed disimpan');
+    }
+
+    async function loadSocials() {
+      const res = await fetch('/api/announcement?type=socials');
+      const data = await res.json();
+      document.getElementById('socialsText').value = (data.socials || []).map(s => `${s.name}|${s.url}`).join('\n');
+    }
+
+    // Users
+    async function loadUsers() {
+      const res = await fetch('/api/users', { headers });
+      const users = await res.json();
+      document.getElementById('usersList').innerHTML = users.map(u => `
+        <div class="file-item">
+          <div class="info">
+            <div class="title">
+              ${u.username}
+              ${u.verified ? '<span class="verified-badge">✓</span>' : ''}
+              ${u.isAdmin ? '<span class="admin-badge">ADMIN</span>' : ''}
+            </div>
+            <div class="meta">Dibuat: ${new Date(u.createdAt).toLocaleString('id-ID')}</div>
+          </div>
+          <div>
+            ${!u.verified ? `<button class="btn-ghost" onclick="toggleVerify('${u.username}', true)">✓ Verifikasi</button>` : `<button class="btn-ghost" onclick="toggleVerify('${u.username}', false)">✗ Unverify</button>`}
+            ${!u.isAdmin ? `<button class="btn-ghost" onclick="toggleAdmin('${u.username}', true)">Jadikan Admin</button>` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function toggleVerify(username, verified) {
+      await fetch('/api/users?action=verify', { method: 'POST', headers, body: JSON.stringify({ username, verified }) });
+      loadUsers();
+    }
+    async function toggleAdmin(username, isAdmin) {
+      await fetch('/api/users?action=admin', { method: 'POST', headers, body: JSON.stringify({ username, isAdmin }) });
+      loadUsers();
+    }
+
+    // Files
+    async function loadFiles() {
+      const res = await fetch('/api/files');
+      const files = await res.json();
+      document.getElementById('filesList').innerHTML = files.map(f => `
+        <div class="file-item">
+          <div class="info">
+            <div class="title">${f.name}</div>
+            <div class="meta">${f.size} • ${new Date(f.uploadedAt).toLocaleString('id-ID')}</div>
+          </div>
+          <div>
+            <a href="${f.url}" target="_blank"><button class="btn-ghost">Download</button></a>
+            <button class="btn-danger" onclick="deleteFile('${f.key}')">Hapus</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function deleteFile(key) {
+      await fetch('/api/files?action=delete', { method: 'DELETE', headers, body: JSON.stringify({ key }) });
+      loadFiles();
+    }
+
+    loadAnnouncement();
+    loadSocials();
+    loadUsers();
+    loadFiles();
+  </script>
+</body>
+</html>
