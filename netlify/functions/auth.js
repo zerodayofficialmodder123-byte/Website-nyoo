@@ -7,6 +7,24 @@ const JWT_SECRET = process.env.JWT_SECRET || 'ganti-ini-di-env-netlify';
 exports.handler = async (event) => {
   const action = event.queryStringParameters?.action;
 
+  // === TAMBAHAN: AUTO BUAT ADMIN PERTAMA KALI ===
+  if (event.httpMethod === 'GET' && action === 'setup') {
+    const store = getStore('users');
+    const existing = await store.get('admin', { type: 'json' });
+    if (existing) return respond(200, { msg: 'Admin sudah ada! Login pakai admin / admin123' });
+
+    const hash = await bcrypt.hash('admin123', 10);
+    await store.setJSON('admin', {
+      username: 'admin',
+      password: hash,
+      verified: true,   // CENTANG BIRU ✓
+      isAdmin: true,    // AKSES SEMUA (upload mod/file)
+      createdAt: new Date().toISOString()
+    });
+    return respond(200, { msg: '✅ Admin berhasil dibuat! Username: admin | Password: admin123' });
+  }
+  // ===============================================
+
   if (event.httpMethod === 'POST' && action === 'register') {
     const { username, password } = JSON.parse(event.body || '{}');
     if (!username || !password || password.length < 6)
